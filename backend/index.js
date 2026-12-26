@@ -6,11 +6,15 @@ require('dotenv').config();
 
 const app = express();
 
+// ======================================
+// CORS CONFIGURATION
+// ======================================
+
 const allowedOrigins = [
     'http://localhost:3000',
     ...(process.env.FRONTEND_URL || '')
         .split(',')
-        .map(url => url.trim())
+        .map(url => url.trim().replace(/\/$/, ''))
         .filter(Boolean)
 ];
 
@@ -39,10 +43,20 @@ app.use(cors({
     ]
 }));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// ======================================
+// MIDDLEWARE
+// ======================================
 
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({
+    extended: true,
+    limit: '10mb'
+}));
+
+// ======================================
 // HEALTH CHECK
+// ======================================
+
 app.get('/health', (req, res) => {
     res.status(200).json({
         status: 'OK',
@@ -50,22 +64,68 @@ app.get('/health', (req, res) => {
     });
 });
 
+// ======================================
 // AUTHENTICATION ROUTES
+// ======================================
+
 const authRoutes = require('./routes/auth');
 app.use('/auth', authRoutes);
 
-// IMPORTANT:
-// Restore your actual existing file, download and activity
-// route mounts here. Do not deploy without restoring them
-// if the dashboard and file-sharing features depend on them.
-//
-// Example only:
-// app.use('/files', fileRoutes);
-// app.use('/download', downloadRoutes);
-// app.use('/activity', activityRoutes);
-//
-// The actual filenames and route prefixes must match
-// your existing backend implementation.
+// ======================================
+// FILE ROUTES
+// ======================================
+
+const fileRoutes = require('./routes/files');
+app.use('/files', fileRoutes);
+
+// ======================================
+// CHUNK UPLOAD ROUTES
+// ======================================
+
+const chunkRoutes = require('./routes/chunks');
+app.use('/chunks', chunkRoutes);
+
+// ======================================
+// SHARE ROUTES
+// ======================================
+
+const shareRoutes = require('./routes/share');
+app.use('/share', shareRoutes);
+
+// ======================================
+// 404 HANDLER
+// ======================================
+
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        message: 'API route not found'
+    });
+});
+
+// ======================================
+// ERROR HANDLER
+// ======================================
+
+app.use((err, req, res, next) => {
+    console.error('Server error:', err.message);
+
+    if (err.message && err.message.startsWith('Not allowed by CORS:')) {
+        return res.status(403).json({
+            success: false,
+            message: 'Origin not allowed by CORS'
+        });
+    }
+
+    res.status(err.status || 500).json({
+        success: false,
+        message: err.message || 'Internal server error'
+    });
+});
+
+// ======================================
+// SERVER START
+// ======================================
 
 const PORT = process.env.PORT || 3001;
 
