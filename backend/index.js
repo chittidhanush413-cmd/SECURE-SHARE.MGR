@@ -1,81 +1,70 @@
+require('dotenv').config();
 const express = require('express');
-const cors    = require('cors');
-const dotenv  = require('dotenv');
-const fs      = require('fs');
-const path    = require('path');
-const { connectDB } = require('./db');
-
-dotenv.config();
+const cors = require('cors');
+const mongoose = require('mongoose');
+require('dotenv').config();
 
 const app = express();
 
-// ─── Directory Setup ──────────────────────────────────────────────────────────
-const uploadDir = path.join(__dirname, 'uploads');
-const logsDir   = path.join(__dirname, 'logs');
-const chunkDir  = path.join(uploadDir, 'chunks');
+// 1. CORS configuration
+const allowedOrigins = [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'https://secure-share-pi-rust.vercel.app'
+];
 
-[uploadDir, logsDir, chunkDir].forEach(dir => {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
-
-// ─── CORS ─────────────────────────────────────────────────────────────────────
 app.use(cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: function (origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    exposedHeaders: ['X-File-Name', 'X-File-IV', 'X-File-Hash', 'X-File-Size'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
+// 2. Middleware
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
-app.use('/auth',   require('./routes/auth'));
-app.use('/files',  require('./routes/files'));
-app.use('/share',  require('./routes/share'));
+// 3. Authentication routes
+app.use('/auth', require('./routes/auth'));
+
+// 4. File routes
+app.use('/files', require('./routes/files'));
+
+// 5. Chunk upload routes
 app.use('/chunks', require('./routes/chunks'));
 
-// ─── Health ───────────────────────────────────────────────────────────────────
+// 6. Share routes
+app.use('/share', require('./routes/share'));
+
+// 7. Health check
 app.get('/health', (req, res) => {
-    const mongoose = require('mongoose');
     res.json({
         status: 'ok',
-        db:     mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-        timestamp: new Date().toISOString(),
-        features: ['aes-256-encryption', 'chunked-transfer', 'integrity-verification', 'password-protected-links', 'activity-logging', 'mongodb'],
+        message: 'Secure Share backend is running',
+        db: mongoose.connection.readyState === 1
+            ? 'connected'
+            : 'disconnected'
     });
 });
 
-// ─── Activity log viewer (last 100 entries) ───────────────────────────────────
-app.get('/admin/logs', async (req, res) => {
-    try {
-        const ActivityLog = require('./models/ActivityLog');
-        const logs = await ActivityLog.find().sort({ created_at: -1 }).limit(100);
-        res.json(logs);
-    } catch (err) {
-        res.status(500).json({ error: 'Failed to retrieve logs' });
-    }
-});
-
-// ─── Connect DB, then start server ───────────────────────────────────────────
+// 8. MongoDB connection and server startup
 const PORT = process.env.PORT || 3001;
 
-connectDB().then(() => {
-    app.listen(PORT, () => {
-        console.log(`
-╔══════════════════════════════════════════════════╗
-║      🔐 Secure File Transfer Platform            ║
-║      Running on http://localhost:${PORT}           ║
-╠══════════════════════════════════════════════════╣
-║  Database: MongoDB (Mongoose)                    ║
-║  Features:                                       ║
-║   ✅ AES-256 End-to-End Encryption               ║
-║   ✅ Chunked Parallel File Transfer              ║
-║   ✅ SHA-256 Integrity Verification              ║
-║   ✅ Password-Protected Share Links              ║
-║   ✅ JWT Authentication                          ║
-║   ✅ Activity Logging                            ║
-╚══════════════════════════════════════════════════╝
-`);
+mongoose.connect(process.env.MONGODB_URI)
+    .then(() => {
+        console.log('MongoDB connected');
+
+        app.listen(PORT, '0.0.0.0', () => {
+            console.log(`Server running on port ${PORT}`);
+        });
+    })
+    .catch((error) => {
+        console.error('MongoDB connection failed:', error.message);
+        process.exit(1);
     });
-});
