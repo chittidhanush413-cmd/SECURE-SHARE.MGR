@@ -1,9 +1,7 @@
-
 import axios from 'axios';
 
 export const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  'https://secure-share-mgr.onrender.com';
+  process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3001';
 
 export const api = axios.create({
   baseURL: BACKEND_URL,
@@ -12,7 +10,6 @@ export const api = axios.create({
   },
 });
 
-// Add JWT token to requests
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('token');
