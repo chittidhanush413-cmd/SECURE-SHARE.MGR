@@ -1,27 +1,25 @@
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import './globals.css';
-import { AuthProvider } from '@/context/AuthContext';
 
-const inter = Inter({ subsets: ['latin'] });
+import type { Metadata } from 'next';
+import { AuthProvider } from '@/context/AuthContext';
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Secure File Sharing',
-  description: 'Share files securely with end-to-end encryption.',
+    title: 'Secure Share',
+    description: 'Secure file sharing application',
 };
 
 export default function RootLayout({
-  children,
+    children,
 }: Readonly<{
-  children: React.ReactNode;
+    children: React.ReactNode;
 }>) {
-  return (
-    <html lang="en">
-      <body className={inter.className}>
-        <AuthProvider>
-          {children}
-        </AuthProvider>
-      </body>
-    </html>
-  );
+    return (
+        <html lang="en">
+            <body>
+                <AuthProvider>
+                    {children}
+                </AuthProvider>
+            </body>
+        </html>
+    );
 }

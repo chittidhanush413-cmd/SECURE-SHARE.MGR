@@ -5,7 +5,6 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
-// EMAIL TRANSPORTER
 const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
@@ -32,26 +31,27 @@ const register = async (req, res) => {
         }
 
         const normalizedEmail = email.toLowerCase().trim();
+        const normalizedUsername = username.trim();
 
         const existingUser = await User.findOne({
             $or: [
                 { email: normalizedEmail },
-                { username: username.trim() }
+                { username: normalizedUsername }
             ]
         });
 
         if (existingUser) {
-            return res.status(400).json({
+            return res.status(409).json({
                 error: 'Email or username already exists'
             });
         }
 
-        const password_hash = await bcrypt.hash(password, 12);
+        const passwordHash = await bcrypt.hash(password, 12);
 
         const user = await User.create({
-            username: username.trim(),
+            username: normalizedUsername,
             email: normalizedEmail,
-            password_hash
+            password_hash: passwordHash
         });
 
         return res.status(201).json({
@@ -64,14 +64,19 @@ const register = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Register error:', error);
+        console.error('Register error:', error.message);
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                error: 'Email or username already exists'
+            });
+        }
 
         return res.status(500).json({
             error: 'Registration failed'
         });
     }
 };
-
 
 // LOGIN
 const login = async (req, res) => {
@@ -84,11 +89,13 @@ const login = async (req, res) => {
             });
         }
 
+        const normalizedEmail = email.toLowerCase().trim();
+
         const user = await User.findOne({
-            email: email.toLowerCase().trim()
+            email: normalizedEmail
         });
 
-        if (!user) {
+        if (!user || !user.password_hash) {
             return res.status(401).json({
                 error: 'Invalid email or password'
             });
@@ -126,14 +133,13 @@ const login = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Login error:', error);
+        console.error('Login error:', error.message);
 
         return res.status(500).json({
             error: 'Login failed'
         });
     }
 };
-
 
 // FORGOT PASSWORD
 const forgotPassword = async (req, res) => {
@@ -157,6 +163,14 @@ const forgotPassword = async (req, res) => {
             return res.status(200).json({ message });
         }
 
+        if (!process.env.FRONTEND_URL) {
+            throw new Error('FRONTEND_URL is not configured');
+        }
+
+        if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+            throw new Error('Email configuration is missing');
+        }
+
         const resetToken = crypto.randomBytes(32).toString('hex');
 
         user.resetPasswordToken = crypto
@@ -169,18 +183,8 @@ const forgotPassword = async (req, res) => {
 
         await user.save();
 
-        const frontendUrl = process.env.FRONTEND_URL;
-
-        if (!frontendUrl) {
-            user.resetPasswordToken = null;
-            user.resetPasswordExpires = null;
-            await user.save();
-
-            throw new Error('FRONTEND_URL is not configured');
-        }
-
         const resetUrl =
-            `${frontendUrl.replace(/\/$/, '')}/reset-password/${resetToken}`;
+            `${process.env.FRONTEND_URL.replace(/\/$/, '')}/reset-password/${resetToken}`;
 
         try {
             await transporter.sendMail({
@@ -192,16 +196,17 @@ const forgotPassword = async (req, res) => {
                     <p>You requested a password reset.</p>
                     <p>
                         <a href="${resetUrl}">
-                            Click here to reset your password
+                            Reset your password
                         </a>
                     </p>
                     <p>This link expires in 15 minutes.</p>
-                    <p>If you did not request this, ignore this email.</p>
                 `
             });
+
         } catch (emailError) {
             user.resetPasswordToken = null;
             user.resetPasswordExpires = null;
+
             await user.save();
 
             console.error('Email error:', emailError.message);
@@ -214,14 +219,13 @@ const forgotPassword = async (req, res) => {
         return res.status(200).json({ message });
 
     } catch (error) {
-        console.error('Forgot password error:', error);
+        console.error('Forgot password error:', error.message);
 
         return res.status(500).json({
             error: 'Server error'
         });
     }
 };
-
 
 // RESET PASSWORD
 const resetPassword = async (req, res) => {
@@ -252,7 +256,6 @@ const resetPassword = async (req, res) => {
         }
 
         user.password_hash = await bcrypt.hash(password, 12);
-
         user.resetPasswordToken = null;
         user.resetPasswordExpires = null;
 
@@ -263,14 +266,13 @@ const resetPassword = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Reset password error:', error);
+        console.error('Reset password error:', error.message);
 
         return res.status(500).json({
             error: 'Password reset failed'
         });
     }
 };
-
 
 module.exports = {
     register,

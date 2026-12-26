@@ -19,17 +19,20 @@ const userSchema = new mongoose.Schema({
 
     password_hash: {
         type: String,
-        required: true
+        required: true,
+        select: false
     },
 
     resetPasswordToken: {
         type: String,
-        default: null
+        default: null,
+        select: false
     },
 
     resetPasswordExpires: {
         type: Date,
-        default: null
+        default: null,
+        select: false
     },
 
     created_at: {
@@ -40,12 +43,14 @@ const userSchema = new mongoose.Schema({
 
 userSchema.set('toJSON', {
     virtuals: true,
+
     transform: (_, ret) => {
         delete ret._id;
         delete ret.__v;
         delete ret.password_hash;
         delete ret.resetPasswordToken;
         delete ret.resetPasswordExpires;
+
         return ret;
     }
 });
