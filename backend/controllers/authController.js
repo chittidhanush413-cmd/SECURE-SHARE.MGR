@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
+// EMAIL TRANSPORTER
 const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
@@ -31,12 +32,11 @@ const register = async (req, res) => {
         }
 
         const normalizedEmail = email.toLowerCase().trim();
-        const normalizedUsername = username.trim();
 
         const existingUser = await User.findOne({
             $or: [
                 { email: normalizedEmail },
-                { username: normalizedUsername }
+                { username: username.trim() }
             ]
         });
 
@@ -49,7 +49,7 @@ const register = async (req, res) => {
         const passwordHash = await bcrypt.hash(password, 12);
 
         const user = await User.create({
-            username: normalizedUsername,
+            username: username.trim(),
             email: normalizedEmail,
             password_hash: passwordHash
         });
@@ -65,12 +65,6 @@ const register = async (req, res) => {
 
     } catch (error) {
         console.error('Register error:', error.message);
-
-        if (error.code === 11000) {
-            return res.status(409).json({
-                error: 'Email or username already exists'
-            });
-        }
 
         return res.status(500).json({
             error: 'Registration failed'
@@ -92,8 +86,11 @@ const login = async (req, res) => {
         const normalizedEmail = email.toLowerCase().trim();
 
         const user = await User.findOne({
-            email: normalizedEmail
-        });
+         email: normalizedEmail
+             }).select('+password_hash');
+
+        console.log('Login user found:', Boolean(user));
+        console.log('Password hash exists:', Boolean(user?.password_hash));
 
         if (!user || !user.password_hash) {
             return res.status(401).json({
@@ -105,6 +102,8 @@ const login = async (req, res) => {
             password,
             user.password_hash
         );
+
+        console.log('Password matches:', isMatch);
 
         if (!isMatch) {
             return res.status(401).json({
@@ -194,19 +193,13 @@ const forgotPassword = async (req, res) => {
                 html: `
                     <h2>Secure Share Password Reset</h2>
                     <p>You requested a password reset.</p>
-                    <p>
-                        <a href="${resetUrl}">
-                            Reset your password
-                        </a>
-                    </p>
+                    <p><a href="${resetUrl}">Reset your password</a></p>
                     <p>This link expires in 15 minutes.</p>
                 `
             });
-
         } catch (emailError) {
             user.resetPasswordToken = null;
             user.resetPasswordExpires = null;
-
             await user.save();
 
             console.error('Email error:', emailError.message);

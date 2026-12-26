@@ -7,28 +7,55 @@ require('dotenv').config();
 const app = express();
 
 // ======================================
-// CORS CONFIGURATION
+// CONFIGURATION
 // ======================================
+
+const PORT = process.env.PORT || 3001;
+
+if (!process.env.MONGODB_URI) {
+    console.error('ERROR: MONGODB_URI is missing');
+    process.exit(1);
+}
+
+if (!process.env.JWT_SECRET) {
+    console.error('ERROR: JWT_SECRET is missing');
+    process.exit(1);
+}
+
+// Add all permitted frontend origins in Render:
+// FRONTEND_URL=https://your-vercel-domain.vercel.app
 
 const allowedOrigins = [
     'http://localhost:3000',
     ...(process.env.FRONTEND_URL || '')
         .split(',')
-        .map(url => url.trim().replace(/\/$/, ''))
+        .map(url => url.trim().replace(/\/+$/, ''))
         .filter(Boolean)
 ];
 
-app.use(cors({
+// ======================================
+// CORS
+// ======================================
+
+const corsOptions = {
     origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        // Allow requests without an Origin header.
+        if (!origin) {
             return callback(null, true);
         }
 
-        return callback(
-            new Error('Not allowed by CORS: ' + origin)
-        );
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+
+        if (allowedOrigins.includes(normalizedOrigin)) {
+            return callback(null, true);
+        }
+
+        console.error('CORS blocked origin:', origin);
+        return callback(new Error('Not allowed by CORS'));
     },
+
     credentials: true,
+
     methods: [
         'GET',
         'POST',
@@ -37,17 +64,25 @@ app.use(cors({
         'DELETE',
         'OPTIONS'
     ],
+
     allowedHeaders: [
         'Content-Type',
         'Authorization'
-    ]
+    ],
+
+    optionsSuccessStatus: 204
+};
+
+app.use(cors(corsOptions));
+
+// ======================================
+// BODY PARSING
+// ======================================
+
+app.use(express.json({
+    limit: '10mb'
 }));
 
-// ======================================
-// MIDDLEWARE
-// ======================================
-
-app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({
     extended: true,
     limit: '10mb'
@@ -59,8 +94,12 @@ app.use(express.urlencoded({
 
 app.get('/health', (req, res) => {
     res.status(200).json({
+        success: true,
         status: 'OK',
-        message: 'Secure Share backend is running'
+        message: 'Secure Share backend is running',
+        database: mongoose.connection.readyState === 1
+            ? 'Connected'
+            : 'Disconnected'
     });
 });
 
@@ -69,6 +108,7 @@ app.get('/health', (req, res) => {
 // ======================================
 
 const authRoutes = require('./routes/auth');
+
 app.use('/auth', authRoutes);
 
 // ======================================
@@ -76,6 +116,7 @@ app.use('/auth', authRoutes);
 // ======================================
 
 const fileRoutes = require('./routes/files');
+
 app.use('/files', fileRoutes);
 
 // ======================================
@@ -83,6 +124,7 @@ app.use('/files', fileRoutes);
 // ======================================
 
 const chunkRoutes = require('./routes/chunks');
+
 app.use('/chunks', chunkRoutes);
 
 // ======================================
@@ -90,27 +132,29 @@ app.use('/chunks', chunkRoutes);
 // ======================================
 
 const shareRoutes = require('./routes/share');
+
 app.use('/share', shareRoutes);
 
 // ======================================
-// 404 HANDLER
+// API NOT FOUND
 // ======================================
 
 app.use((req, res) => {
     res.status(404).json({
         success: false,
-        message: 'API route not found'
+        message: 'API route not found',
+        path: req.originalUrl
     });
 });
 
 // ======================================
-// ERROR HANDLER
+// GLOBAL ERROR HANDLER
 // ======================================
 
 app.use((err, req, res, next) => {
     console.error('Server error:', err.message);
 
-    if (err.message && err.message.startsWith('Not allowed by CORS:')) {
+    if (err.message === 'Not allowed by CORS') {
         return res.status(403).json({
             success: false,
             message: 'Origin not allowed by CORS'
@@ -124,21 +168,11 @@ app.use((err, req, res, next) => {
 });
 
 // ======================================
-// SERVER START
+// DATABASE AND SERVER START
 // ======================================
-
-const PORT = process.env.PORT || 3001;
 
 async function startServer() {
     try {
-        if (!process.env.MONGODB_URI) {
-            throw new Error('MONGODB_URI is missing');
-        }
-
-        if (!process.env.JWT_SECRET) {
-            throw new Error('JWT_SECRET is missing');
-        }
-
         await mongoose.connect(process.env.MONGODB_URI);
 
         console.log('MongoDB connected successfully');
