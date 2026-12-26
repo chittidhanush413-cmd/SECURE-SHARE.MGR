@@ -22,7 +22,6 @@ const userSchema = new mongoose.Schema({
         required: true
     },
 
-    // Forgot Password fields
     resetPasswordToken: {
         type: String,
         default: null
@@ -36,7 +35,7 @@ const userSchema = new mongoose.Schema({
     created_at: {
         type: Date,
         default: Date.now
-    },
+    }
 });
 
 userSchema.set('toJSON', {
